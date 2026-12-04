@@ -2,6 +2,7 @@ import {
   decryptJson,
   getStorageConfig,
   hashToken,
+  isReportExpired,
   setSecurityHeaders,
   supabaseHeaders
 } from './report-utils.js';
@@ -35,7 +36,7 @@ export default async function handler(req, res) {
     if (!response.ok || !Array.isArray(rows)) {
       return res.status(502).json({ error: '暫時無法讀取報告，請稍後再試。', code: 'REPORT_READ_FAILED' });
     }
-    if (!rows[0] || new Date(rows[0].expires_at).getTime() <= Date.now()) {
+    if (!rows[0] || isReportExpired(rows[0].expires_at)) {
       return res.status(404).json({ error: '這份報告不存在或連結已到期。', code: 'REPORT_NOT_FOUND' });
     }
 

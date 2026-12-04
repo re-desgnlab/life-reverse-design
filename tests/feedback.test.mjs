@@ -10,10 +10,11 @@ process.env.REPORT_ENCRYPTION_KEY = crypto.randomBytes(32).toString('base64');
 
 const token = crypto.randomBytes(32).toString('base64url');
 let storedRow;
+let diagnosisExpiresAt = new Date(Date.now() + 86400000).toISOString();
 global.fetch = async (url, options = {}) => {
   const target = String(url);
   if (target.includes(`/diagnoses?select=id,expires_at&report_token_hash=eq.${hashToken(token)}`)) {
-    return response([{ id: 'diagnosis-1', expires_at: new Date(Date.now() + 86400000).toISOString() }], 200);
+    return response([{ id: 'diagnosis-1', expires_at: diagnosisExpiresAt }], 200);
   }
   if (target.includes('/external_feedback?select=id')) return response([], 200);
   if (target.endsWith('/rest/v1/external_feedback') && options.method === 'POST') {
@@ -46,6 +47,23 @@ const missingConsent = createResponse();
 await feedback({ method: 'POST', headers: {}, body: { token, helpful: 'helpful' } }, missingConsent);
 assert.equal(missingConsent.statusCode, 400);
 assert.equal(missingConsent.body.code, 'FEEDBACK_CONSENT_REQUIRED');
+
+diagnosisExpiresAt = null;
+storedRow = undefined;
+const openEnded = createResponse();
+await feedback({
+  method: 'POST',
+  headers: {},
+  body: {
+    token,
+    helpful: 'partly',
+    nextProblem: '先改善拖延',
+    contentRequest: '想看時間管理內容',
+    consent: true
+  }
+}, openEnded);
+assert.equal(openEnded.statusCode, 201);
+assert.equal(storedRow.source_record_id, 'diagnosis-1');
 
 console.log('feedback tests passed');
 
