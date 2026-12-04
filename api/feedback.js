@@ -2,6 +2,7 @@ import {
   getStorageConfig,
   hashToken,
   isAllowedOrigin,
+  isReportExpired,
   setSecurityHeaders,
   supabaseHeaders
 } from './report-utils.js';
@@ -42,7 +43,7 @@ export default async function handler(req, res) {
     );
     const diagnoses = await diagnosisResponse.json().catch(() => null);
     if (!diagnosisResponse.ok || !Array.isArray(diagnoses)) throw new Error(`Diagnosis read failed: ${diagnosisResponse.status}`);
-    if (!diagnoses[0] || new Date(diagnoses[0].expires_at).getTime() <= Date.now()) {
+    if (!diagnoses[0] || isReportExpired(diagnoses[0].expires_at)) {
       return res.status(404).json({ error: '這份報告不存在或連結已到期。', code: 'REPORT_NOT_FOUND' });
     }
 

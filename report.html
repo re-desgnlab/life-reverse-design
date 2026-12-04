@@ -30,9 +30,8 @@
         </div>
 
         <div id="report" class="hidden space-y-6">
-            <div class="flex items-center justify-between gap-4">
+            <div class="flex items-center gap-4">
                 <span class="text-xs font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-3 py-1 rounded-full">✓ 私人完整報告</span>
-                <span id="expiry" class="text-xs text-slate-500"></span>
             </div>
 
             <section class="bg-gradient-to-br from-amber-500/10 to-slate-900 border border-amber-500/30 rounded-3xl p-6 space-y-3">
@@ -110,13 +109,13 @@
                 const response = await fetch(`/api/report?token=${encodeURIComponent(reportToken)}`);
                 const data = await response.json();
                 if (!response.ok) throw new Error(data.error || '無法讀取報告。');
-                renderReport(data.report, data.expiresAt);
+                renderReport(data.report);
             } catch (error) {
                 showError(error.message);
             }
         }
 
-        function renderReport(data, expiresAt) {
+        function renderReport(data) {
             document.getElementById('core-title').textContent = data.coreBlock.title;
             document.getElementById('summary').textContent = data.summary;
             document.getElementById('core-explanation').textContent = data.coreBlock.explanation;
@@ -131,7 +130,6 @@
             renderBoundaries(data.boundaries);
             renderExperiments(data.experiments);
             document.getElementById('closing-reminder').textContent = data.closingReminder;
-            document.getElementById('expiry').textContent = `保存至 ${new Date(expiresAt).toLocaleDateString('zh-TW')}`;
             document.getElementById('loading').classList.add('hidden');
             document.getElementById('report').classList.remove('hidden');
         }

@@ -76,7 +76,7 @@
                 <h1>找出目前最需要處理的核心卡點</h1>
                 <p>透過 10 個提問，看見真正卡住你的地方。</p>
                 <button onclick="openAssessment()">開始探索　→</button>
-                <p class="landing-note">本次共 10 題，約需 10–15 分鐘<br>首輪測試限額 50 位，歡迎邀請朋友一起試用</p>
+                <p class="landing-note">本次共 10 題，約需 10–15 分鐘<br>歡迎邀請朋友一起試用</p>
             </div>
         </div>
 
@@ -298,7 +298,7 @@
             <div class="space-y-2 text-center">
                 <span class="text-xs font-bold text-amber-400 bg-amber-500/20 px-3 py-1 rounded-full">人生反向設計所・私人報告</span>
                 <h3 class="text-xl font-black text-white">將完整報告寄到Email</h3>
-                <p class="text-xs text-slate-400">系統會保存本次回答與分析90天，並寄送一組私人報告連結。</p>
+                <p class="text-xs text-slate-400">系統會保存本次回答與分析，並寄送一組私人報告連結。</p>
             </div>
 
             <div class="space-y-4 pt-2">
@@ -325,6 +325,7 @@
                 <div>
                     <label for="modal-email" class="block text-xs font-bold text-slate-300 mb-1">你的常用Email</label>
                     <input type="email" id="modal-email" name="email" autocomplete="email" inputmode="email" maxlength="254" placeholder="name@example.com" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-amber-500">
+                    <p class="mt-2 text-xs text-slate-500">留下 Email，之後會收到人生反向設計所的電子報，可以隨時退訂。</p>
                 </div>
 
                 <div class="bg-slate-950/60 p-4 rounded-xl border border-slate-800/80 space-y-3 text-xs text-slate-400 text-left">
@@ -334,11 +335,7 @@
                     </label>
                     <label class="flex items-start gap-3 cursor-pointer border-t border-slate-800 pt-3">
                         <input id="report-consent" type="checkbox" class="mt-0.5 accent-amber-500">
-                        <span>我同意人生反向設計所蒐集本次姓名、生日、Email、十題回答與分析報告，用於確認成年資格、保存及寄送本次私人報告。資料保存90天後自動刪除。<span class="text-rose-400">（必要）</span></span>
-                    </label>
-                    <label class="flex items-start gap-3 cursor-pointer border-t border-slate-800 pt-3">
-                        <input id="marketing-consent" type="checkbox" class="mt-0.5 accent-amber-500">
-                        <span>我願意收到後續練習、產品測試及人生反向設計所的內容通知，可隨時取消訂閱。<span class="text-slate-500">（選填）</span></span>
+                        <span>我同意人生反向設計所蒐集本次姓名、生日、Email、十題回答與分析報告，用於確認成年資格、保存及寄送本次私人報告。<span class="text-rose-400">（必要）</span></span>
                     </label>
                 </div>
 
@@ -420,18 +417,6 @@
         async function startDiagnosis() {
             if (!document.getElementById('adult-entry-confirmation').checked) {
                 alert('此測驗目前僅提供已滿18歲者使用，請先確認年齡資格。');
-                return;
-            }
-            try {
-                const capacityResponse = await fetch('/api/capacity', { headers: { 'X-App-Request': 'life-reverse-design' } });
-                const capacity = await capacityResponse.json().catch(() => ({}));
-                if (!capacityResponse.ok) throw new Error(capacity.error || '目前無法確認測試名額，請稍後再試。');
-                if (capacity.full) {
-                    alert('本輪測試的50個名額已額滿，謝謝你的參與！');
-                    return;
-                }
-            } catch (error) {
-                alert(error.message || '目前無法確認測試名額，請稍後再試。');
                 return;
             }
             currentQIndex = 0;
@@ -556,7 +541,6 @@
             const email = document.getElementById('modal-email').value.trim();
             const adultConfirmed = document.getElementById('adult-report-confirmation').checked;
             const consent = document.getElementById('report-consent').checked;
-            const marketingOptIn = document.getElementById('marketing-consent').checked;
             const button = document.getElementById('report-submit-button');
             const status = document.getElementById('report-submit-status');
             const submittedAnswers = getSubmittedAnswers();
@@ -605,7 +589,6 @@
                         report: aiReportData,
                         consent,
                         adultConfirmed,
-                        marketingOptIn,
                         source: getTrafficSource()
                     })
                 });

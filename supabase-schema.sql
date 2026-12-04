@@ -15,7 +15,7 @@ create table if not exists public.diagnoses (
   email_status text not null default 'pending' check (email_status in ('pending', 'sent', 'failed')),
   created_at timestamptz not null default now(),
   opened_at timestamptz,
-  expires_at timestamptz not null
+  expires_at timestamptz
 );
 
 alter table public.diagnoses
@@ -33,10 +33,4 @@ grant usage on schema public to service_role;
 grant select, insert, update, delete on table public.diagnoses to service_role;
 
 comment on table public.diagnoses is
-  'Encrypted diagnostic answers and reports. Access only through server-side service role.';
-
-select cron.schedule(
-  'delete-expired-life-reverse-design-reports',
-  '17 3 * * *',
-  $$delete from public.diagnoses where expires_at < now();$$
-);
+  'Encrypted diagnostic answers and reports. Access only through server-side service role. Reports are kept; expires_at is unused.';

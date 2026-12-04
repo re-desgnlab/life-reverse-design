@@ -222,6 +222,12 @@ export function getDeliveryConfig() {
   return config;
 }
 
+export function isReportExpired(expiresAt) {
+  if (expiresAt == null || expiresAt === '') return false;
+  const time = new Date(expiresAt).getTime();
+  return Number.isFinite(time) && time <= Date.now();
+}
+
 export function supabaseHeaders(serviceKey, prefer) {
   const headers = {
     apikey: serviceKey,

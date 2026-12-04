@@ -12,6 +12,7 @@ process.env.REPORT_FROM_EMAIL = 'report@example.com';
 process.env.REPORT_PUBLIC_URL = 'https://example.vercel.app';
 process.env.REPORT_TEST_RECIPIENT = 'test@example.com';
 process.env.REPORT_ENCRYPTION_KEY = crypto.randomBytes(32).toString('base64');
+process.env.RESEND_SEGMENT_ID = 'segment-test';
 delete process.env.UPSTASH_REDIS_REST_URL;
 delete process.env.UPSTASH_REDIS_REST_TOKEN;
 
@@ -55,18 +56,34 @@ const report = {
   unexpectedTopLevel: 'must-not-be-stored'
 };
 const answers = Array.from({ length: 10 }, (_, index) => `第${index + 1}題回答`);
+const diagnosisCreatedAt = '2026-12-04T00:00:00.000Z';
 let insertedRow;
 let emailPayload;
 let contactPayload;
+let keptContactLookup = [];
+let keptContactStatus = 201;
+let keptContactWrites = [];
+let readExpiresAt;
 
 global.fetch = async (url, options = {}) => {
   const target = String(url);
   if (target.endsWith('/rest/v1/diagnoses') && options.method === 'POST') {
     insertedRow = JSON.parse(options.body);
-    return response([{ id: 'row-1' }], 201);
+    return response([{ id: 'row-1', created_at: diagnosisCreatedAt }], 201);
   }
   if (target.includes('/rest/v1/diagnoses?id=eq.row-1') && options.method === 'PATCH') {
     return response(null, 204);
+  }
+  if (target.includes('/rest/v1/kept_contacts?') && (!options.method || options.method === 'GET')) {
+    if (keptContactStatus === 500 && keptContactLookup === 'lookup-failed') {
+      return response({ message: 'lookup failed' }, 500);
+    }
+    return response(keptContactLookup, 200);
+  }
+  if (target.includes('/rest/v1/kept_contacts') && options.method === 'POST') {
+    const body = JSON.parse(options.body);
+    keptContactWrites.push(body);
+    return response(keptContactStatus === 201 ? null : { message: 'save failed' }, keptContactStatus);
   }
   if (target === 'https://api.resend.com/emails') {
     emailPayload = JSON.parse(options.body);
@@ -80,7 +97,7 @@ global.fetch = async (url, options = {}) => {
     return response([{
       id: 'row-1',
       report_encrypted: insertedRow.report_encrypted,
-      expires_at: insertedRow.expires_at
+      expires_at: readExpiresAt === undefined ? insertedRow.expires_at : readExpiresAt
     }], 200);
   }
   throw new Error(`Unexpected fetch: ${target} ${options.method || 'GET'}`);
@@ -98,12 +115,13 @@ await saveReport({
     report,
     consent: true,
     adultConfirmed: true,
-    marketingOptIn: true,
     source: 'newsletter&utm=unsafe'
   }
 }, saveResponse);
 assert.equal(saveResponse.statusCode, 200);
+assert.equal(saveResponse.body.expiresAt, null);
 assert.equal(insertedRow.email, 'test@example.com');
+assert.equal(insertedRow.expires_at, null);
 assert.equal(insertedRow.adult_confirmed, true);
 assert.ok(!insertedRow.profile_encrypted.includes('測試者'));
 assert.equal(insertedRow.source, 'newsletterutmunsafe');
@@ -111,16 +129,83 @@ assert.equal(insertedRow.marketing_opt_in, true);
 assert.ok(!insertedRow.answers_encrypted.includes(answers[0]));
 assert.ok(!insertedRow.report_encrypted.includes(report.summary));
 assert.equal(emailPayload.to[0], 'test@example.com');
+assert.equal(emailPayload.html.includes('到期'), false);
 assert.equal(contactPayload.email, 'test@example.com');
+assert.deepEqual(contactPayload.segments, [{ id: 'segment-test' }]);
+assert.equal(keptContactWrites.length, 1);
+assert.deepEqual(keptContactWrites[0], {
+  email: 'test@example.com',
+  consent: 'opt_in',
+  source: 'newsletterutmunsafe',
+  diagnosis_created_at: diagnosisCreatedAt,
+  stuck_note: null,
+  solution_note: null
+});
+assert.equal(JSON.stringify(keptContactWrites[0]).includes(answers[0]), false);
+assert.equal(JSON.stringify(keptContactWrites[0]).includes(report.summary), false);
 
 const token = new URL(saveResponse.body.reportUrl).searchParams.get('token');
 assert.match(token, /^[A-Za-z0-9_-]{40,60}$/);
 const readResponse = createResponse();
 await readReport({ method: 'GET', headers: {}, query: { token } }, readResponse);
 assert.equal(readResponse.statusCode, 200);
+assert.equal(readResponse.body.expiresAt, null);
 assert.equal(readResponse.body.report.summary, report.summary);
 assert.equal('unexpectedTopLevel' in readResponse.body.report, false);
 assert.equal('ignored' in readResponse.body.report.coreBlock, false);
+
+readExpiresAt = '2000-01-01T00:00:00.000Z';
+const expiredRead = createResponse();
+await readReport({ method: 'GET', headers: {}, query: { token } }, expiredRead);
+assert.equal(expiredRead.statusCode, 404);
+assert.equal(expiredRead.body.code, 'REPORT_NOT_FOUND');
+readExpiresAt = undefined;
+
+keptContactWrites = [];
+keptContactStatus = 500;
+contactPayload = null;
+const contactFailure = createResponse();
+await saveReport({
+  method: 'POST',
+  headers: {},
+  body: {
+    name: '測試者',
+    birthDate: '1990-01-01',
+    email: 'test@example.com',
+    answers,
+    report,
+    consent: true,
+    adultConfirmed: true,
+    source: 'direct'
+  }
+}, contactFailure);
+assert.equal(contactFailure.statusCode, 200);
+assert.equal(emailPayload.to[0], 'test@example.com');
+assert.equal(contactPayload.email, 'test@example.com');
+assert.equal(keptContactWrites.length, 1);
+
+keptContactWrites = [];
+keptContactStatus = 201;
+keptContactLookup = [{ consent: 'legacy' }];
+contactPayload = null;
+const legacyResponse = createResponse();
+await saveReport({
+  method: 'POST',
+  headers: {},
+  body: {
+    name: '測試者',
+    birthDate: '1990-01-01',
+    email: 'test@example.com',
+    answers,
+    report,
+    consent: true,
+    adultConfirmed: true,
+    source: 'direct'
+  }
+}, legacyResponse);
+assert.equal(legacyResponse.statusCode, 200);
+assert.equal(keptContactWrites.length, 0);
+assert.equal(contactPayload.email, 'test@example.com');
 
 const invalidResponse = createResponse();
 await saveReport({
